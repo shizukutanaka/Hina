@@ -1119,6 +1119,40 @@ function accData(j, bin, ai){
     'deserialize with array meta returns empty {}');
 }
 
+/* ---- serialize() sanitizes params on write (write-side invariant, matching exportVRM()) ---- */
+{
+  // Before this fix, serialize() wrote raw params into the JSON while meta/exprMix were
+  // already sanitized — so a corrupted-in-memory value was persisted verbatim, and the
+  // saved file disagreed with what deserialize() would read back. The output JSON must
+  // carry sanitized params: out-of-range clamped, invalid enum/color reset to defaults,
+  // unknown keys dropped.
+  const dirty = { height: 9999, hairColor: 'red', outfit: 'evil', bogus: 1, blush: 'x', ahoge: 'yes' };
+  const raw = JSON.parse(H.serialize(dirty, { title: 't' }, null));
+  ok(raw.params.height === H.PARAMS.height.max,
+    'serialize output params: out-of-range num clamped to max in written JSON');
+  ok(raw.params.hairColor === H.defaults().hairColor,
+    'serialize output params: invalid color reset to default in written JSON');
+  ok(raw.params.outfit === H.defaults().outfit,
+    'serialize output params: invalid enum reset to default in written JSON');
+  ok(!Object.prototype.hasOwnProperty.call(raw.params, 'bogus'),
+    'serialize output params: unknown key never written to JSON');
+  ok(raw.params.blush === H.defaults().blush,
+    'serialize output params: non-finite num falls back to default in written JSON');
+  ok(raw.params.ahoge === true,
+    'serialize output params: bool coerced in written JSON');
+  // written params must equal what a read-back produces — save file and loaded state agree
+  const back = H.deserialize(H.serialize(dirty, {}, null));
+  ok(!!back && JSON.stringify(raw.params) === JSON.stringify(back.params),
+    'serialize output params identical to deserialize() read-back (write/read invariants agree)');
+  ok(JSON.stringify(raw.params) === JSON.stringify(H.sanitize(dirty)),
+    'serialize output params equal sanitize(dirty) exactly');
+  // valid params are written through unchanged (byte-identical roundtrip for clean input)
+  const clean = H.defaults();
+  const rawClean = JSON.parse(H.serialize(clean, {}, null));
+  ok(JSON.stringify(rawClean.params) === JSON.stringify(H.sanitize(clean)),
+    'serialize of valid params unchanged by write-side sanitize');
+}
+
 /* ---- Round 469: deserialize() whitelists meta keys — prevents __proto__ pollution via Object.assign ---- */
 {
   // A raw meta object let a "__proto__" key survive to the app's Object.assign(meta, d.meta) call,
