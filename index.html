@@ -697,10 +697,12 @@ function sanitizeExprMix(x){
   }
   return o;
 }
-// meta gets the same defense-in-depth sanitizeMeta() applies on load — exprMix already did
-// (sanitizeExprMix below); before this, a meta value corrupted in memory was written back out
-// verbatim even though the UI <select> could no longer display it.
-function serialize(p, meta, exprMix){ return JSON.stringify({app:'hina', version:VERSION, params:p, meta:sanitizeMeta(meta), exprMix:sanitizeExprMix(exprMix)}, null, 1); }
+// params, meta and exprMix all get the same defense-in-depth sanitize on write that the
+// loaders apply on read (sanitize / sanitizeMeta / sanitizeExprMix below); before this,
+// a value corrupted in memory was written back out verbatim even though the UI <select>
+// could no longer display it — and the saved file then disagreed with what deserialize()
+// would read back. exportVRM() already does p = sanitize(p) for the same reason.
+function serialize(p, meta, exprMix){ return JSON.stringify({app:'hina', version:VERSION, params:sanitize(p), meta:sanitizeMeta(meta), exprMix:sanitizeExprMix(exprMix)}, null, 1); }
 function deserialize(text){
   // Strip UTF-8 BOM (U+FEFF) — common when JSON is edited in Notepad on Windows;
   // JSON.parse does not treat BOM as whitespace and would throw SyntaxError.
