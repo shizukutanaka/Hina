@@ -1110,6 +1110,24 @@ function accData(j, bin, ai){
     'deserialize accepts old version string (forward-compatible)');
   ok(H.deserialize('{"app":"hina"}') !== null,
     'deserialize with missing params returns defaults (not null)');
+  // Format-version guard: a file written by a newer/incompatible Hina must fail loudly
+  // (null → err.loadFailed) instead of silently dropping unknown semantics and being
+  // re-saved as the current version. Missing legacy versions and known older/current
+  // semver versions remain accepted.
+  ok(H.deserialize('{"app":"hina","version":"999.0.0","params":{}}') === null,
+    'deserialize rejects future major format version 999.0.0');
+  ok(H.deserialize('{"app":"hina","version":"0.2.0","params":{}}') === null,
+    'deserialize rejects newer minor format version 0.2.0');
+  ok(H.deserialize('{"app":"hina","version":"garbage","params":{}}') === null,
+    'deserialize rejects non-semver version string');
+  ok(H.deserialize('{"app":"hina","version":999,"params":{}}') === null,
+    'deserialize rejects numeric version');
+  ok(H.deserialize('{"app":"hina","version":null,"params":{}}') === null,
+    'deserialize rejects explicit null version');
+  ok(H.deserialize('{"app":"hina","version":{},"params":{}}') === null,
+    'deserialize rejects object version');
+  ok(H.deserialize('{"app":"hina","version":"0.1.0","params":{}}') !== null,
+    'deserialize accepts the current format version');
   // deserialize with non-object meta returns empty object, not null
   const nm = H.deserialize('{"app":"hina","meta":42}');
   ok(nm !== null && typeof nm.meta === 'object' && !Array.isArray(nm.meta),

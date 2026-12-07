@@ -709,6 +709,16 @@ function deserialize(text){
   if (typeof text==='string' && text.charCodeAt(0)===0xFEFF) text = text.slice(1);
   let j; try{ j=JSON.parse(text); }catch(e){ return null; }
   if (!j || j.app!=='hina') return null;
+  if (j.version !== undefined){
+    // A newer-format file may use fields this sanitizer cannot understand; accepting it would
+    // silently drop their meaning and a later save would rewrite the file as the current version.
+    if (typeof j.version!=='string' || !/^\d+\.\d+\.\d+$/.test(j.version)) return null;
+    const v=j.version.split('.').map(Number), cur=VERSION.split('.').map(Number);
+    for (let i=0;i<3;i++){
+      if (v[i]>cur[i]) return null;
+      if (v[i]<cur[i]) break;
+    }
+  }
   return { params: sanitize(j.params), meta: sanitizeMeta(j.meta), exprMix: sanitizeExprMix(j.exprMix) };
 }
 
