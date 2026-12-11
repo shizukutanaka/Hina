@@ -1520,6 +1520,7 @@ function safeName(s, fb){
     .replace(/[\u202a-\u202e\u2066-\u2069]/g,'')    // BIDI overrides: filename display spoofing
     .replace(/[\\/:*?"<>|]/g,'_')   // path separators and Windows-illegal characters
     .slice(0,100)
+    .replace(/[\uD800-\uDBFF]$/,'') // a cap landing mid-pair leaves an orphaned high surrogate
     .replace(/^[.]+/,'')            // no hidden files, no dot-only names
     .replace(/[. ]+$/,'');          // Windows silently strips trailing dots and spaces
   v = v.replace(WIN_RESERVED, '$1_');

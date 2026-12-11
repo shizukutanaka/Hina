@@ -145,7 +145,7 @@ function exportVRM(build, p, meta, pngBytes, thumbPngBytes, exprMix){
   nodes.push({name:'Body', mesh:0, skin:0});
 
   /* VRM meta (sanitized) */
-  const str=(v,d)=>{ const s=typeof v==='string'?v.replace(/[\u0000-\u001f]/g,'').slice(0,256):''; return s.trim()?s:d; };
+  const str=(v,d)=>{ const s=typeof v==='string'?loneHighTail(v.replace(/[\u0000-\u001f]/g,'').slice(0,256)):''; return s.trim()?s:d; };
   const pick=(v,arr,d)=>arr.includes(v)?v:d;
   const vrmMeta={
     title: str(meta.title,'Hina Avatar'),
@@ -422,7 +422,7 @@ return {
   PARAMS, defaults, sanitize, PRESETS, presetParams, rng, randomParams, hasSkirt, usesClothSub,
   I18N, TEX, ATLAS, uvBlock, uvRect,
   RANKS, RANK_NAMES, estimate, rank,
-  serialize, deserialize, sanitizeMeta, META_ENUMS, PNG1, b64ToBytes,
+  serialize, deserialize, sanitizeMeta, META_ENUMS, loneHighTail, PNG1, b64ToBytes,
   EXPR_EDITABLE, EXPR_INGREDIENTS, defaultExprMix, sanitizeExprMix,
   HB, buildAvatar, BinWriter, exportVRM, selfTest,
 };

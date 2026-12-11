@@ -6897,6 +6897,41 @@ function accData(j, bin, ai){
     'R535: the cap applies through deserialize(), not just direct sanitizeMeta() calls');
 }
 
+/* ---- patrol 2026-12-11: the slice() caps must not split a surrogate pair ---- */
+{
+  // Probed on f9d9fdd: sanitizeMeta({title:'a'×255+'😀'}) returned a 256-unit string ending in
+  // the isolated high surrogate U+D83D — slice(0,256) landed mid-pair. That malformed string
+  // then flowed into app state, the VRM meta block (str() same cap) and filenames (safeName's
+  // 100 cap). The cap contracts (256/100) are unchanged; only the orphaned unit is dropped.
+  const split = 'a'.repeat(255) + '\u{1F600}';   // 257 units; cap lands inside the pair
+  const fits  = 'a'.repeat(254) + '\u{1F600}';   // 256 units; pair ends exactly on the cap
+  const plain = 'a'.repeat(5000);
+  const loneTail = s => { const c = s.charCodeAt(s.length-1); return c>=0xD800 && c<=0xDBFF; };
+
+  const sm = H.sanitizeMeta({ title: split, author: fits });
+  ok(sm.title.length === 255 && !loneTail(sm.title),
+    'sanitizeMeta truncation drops the orphaned high surrogate (no split pair, len 255)');
+  ok(sm.author.length === 256 && sm.author.charCodeAt(255) === 0xDE00,
+    'a surrogate pair ending exactly on the 256 cap is kept whole');
+  ok(H.sanitizeMeta({ title: plain }).title.length === 256,
+    'plain over-long text is still capped at 256 (contract unchanged)');
+
+  // end-to-end through the path a crafted .hina.json actually takes
+  const ds = H.deserialize(JSON.stringify({ app:'hina', params:{}, meta:{ title: split } }));
+  ok(ds.meta.title.length === 255 && !loneTail(ds.meta.title),
+    'deserialize()-loaded meta cannot carry a lone high surrogate either');
+
+  // same contract in the VRM writer's str() — the value other tools will actually read
+  const exm = H.exportVRM(B, P, { title: split }, H.b64ToBytes(H.PNG1)).json.extensions.VRM.meta;
+  ok(exm.title.length === 255 && !loneTail(exm.title),
+    'exportVRM meta.title drops the orphaned high surrogate too');
+
+  // safeName() lives in the app script, so pin it statically: the .slice(0,100) cap must be
+  // followed by a guard dropping an orphaned trailing high surrogate.
+  ok(/\.slice\(0,100\)[\s\S]{0,150}?\[\\uD800-\\uDBFF\]\$\//.test(html),
+    'safeName() drops an orphaned high surrogate after its .slice(0,100) cap');
+}
+
 /* ---- Round 528: camera rotate uses a per-pointer anchor (multi-touch jump fix) ---- */
 {
   // The last open defect in FEATURE_AUDIT §3-4: touching a second finger during a rotate drag

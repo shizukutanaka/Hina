@@ -438,6 +438,14 @@ const META_ENUMS = {
   violent: ['Disallow','Allow'], sexual: ['Disallow','Allow'], commercial: ['Disallow','Allow'],
   license: ['Redistribution_Prohibited','CC0','CC_BY','CC_BY_NC','CC_BY_SA','CC_BY_NC_SA','CC_BY_ND','CC_BY_NC_ND','Other'],
 };
+// A length cap via slice() can land mid-surrogate-pair, leaving a lone high surrogate
+// (U+D800–U+DBFF) as the last code unit — a malformed string that would then flow into
+// app state, VRM meta and filenames. Drop that one unit after capping so truncation
+// never splits a pair (result is cap−1 units; a pair that ends exactly on the cap is untouched).
+function loneHighTail(s){
+  const c = s.charCodeAt(s.length-1);
+  return (c>=0xD800 && c<=0xDBFF) ? s.slice(0,-1) : s;
+}
 function sanitizeMeta(m){
   const o = {};
   if (!m || typeof m!=='object') return o;
@@ -454,7 +462,7 @@ function sanitizeMeta(m){
     // app state, so the UI showed a value the exporter would silently cut to 256 - precisely the
     // silent truncation the maxlength="256" attributes were added to prevent. Normalising here
     // makes the load path, the input fields and the exporter agree on one contract, not three.
-    o[k]=v.replace(/[\u0000-\u001f]/g,'').slice(0,256);
+    o[k]=loneHighTail(v.replace(/[\u0000-\u001f]/g,'').slice(0,256));
   }
   return o;
 }
