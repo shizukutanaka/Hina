@@ -653,10 +653,14 @@ const META_ENUMS = {
 // (U+D800–U+DBFF) as the last code unit — a malformed string that would then flow into
 // app state, VRM meta and filenames. Drop that one unit after capping so truncation
 // never splits a pair (result is cap−1 units; a pair that ends exactly on the cap is untouched).
-function loneHighTail(s){
-  const c = s.charCodeAt(s.length-1);
-  return (c>=0xD800 && c<=0xDBFF) ? s.slice(0,-1) : s;
+// patrol 2026-12-14: crafted input can ALSO carry lone surrogates at the start or in the middle,
+// not just produce one at the truncation boundary. Generalise the same "drop, never substitute"
+// semantics to every unmatched surrogate while preserving each valid pair exactly as-is.
+function stripLoneSurrogates(s){
+  return s.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]?|[\uDC00-\uDFFF]/g, m => m.length===2 ? m : '');
 }
+// Historical name kept exported for the existing core surface; the guard is no longer tail-only.
+function loneHighTail(s){ return stripLoneSurrogates(s); }
 function sanitizeMeta(m){
   const o = {};
   if (!m || typeof m!=='object') return o;
@@ -673,7 +677,7 @@ function sanitizeMeta(m){
     // app state, so the UI showed a value the exporter would silently cut to 256 - precisely the
     // silent truncation the maxlength="256" attributes were added to prevent. Normalising here
     // makes the load path, the input fields and the exporter agree on one contract, not three.
-    o[k]=loneHighTail(v.replace(/[\u0000-\u001f]/g,'').slice(0,256));
+    o[k]=stripLoneSurrogates(v.replace(/[\u0000-\u001f]/g,'').slice(0,256));
   }
   return o;
 }
@@ -1472,7 +1476,7 @@ function exportVRM(build, p, meta, pngBytes, thumbPngBytes, exprMix){
   nodes.push({name:'Body', mesh:0, skin:0});
 
   /* VRM meta (sanitized) */
-  const str=(v,d)=>{ const s=typeof v==='string'?loneHighTail(v.replace(/[\u0000-\u001f]/g,'').slice(0,256)):''; return s.trim()?s:d; };
+  const str=(v,d)=>{ const s=typeof v==='string'?stripLoneSurrogates(v.replace(/[\u0000-\u001f]/g,'').slice(0,256)):''; return s.trim()?s:d; };
   const pick=(v,arr,d)=>arr.includes(v)?v:d;
   const vrmMeta={
     title: str(meta.title,'Hina Avatar'),
@@ -3279,7 +3283,10 @@ function safeName(s, fb){
     .replace(/[\u202a-\u202e\u2066-\u2069]/g,'')    // BIDI overrides: filename display spoofing
     .replace(/[\\/:*?"<>|]/g,'_')   // path separators and Windows-illegal characters
     .slice(0,100)
-    .replace(/[\uD800-\uDBFF]$/,'') // a cap landing mid-pair leaves an orphaned high surrogate
+    // Same drop-only lone-surrogate semantics as core stripLoneSurrogates(); duplicated because
+    // safeName is outside HINA-CORE and is extracted standalone by tests. Applied after slice():
+    // the cap itself can split a valid pair, while loaded input can carry lone surrogates anywhere.
+    .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]?|[\uDC00-\uDFFF]/g, m => m.length===2 ? m : '')
     .replace(/^[.]+/,'')            // no hidden files, no dot-only names
     .replace(/[. ]+$/,'');          // Windows silently strips trailing dots and spaces
   v = v.replace(WIN_RESERVED, '$1_');
