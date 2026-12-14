@@ -6928,8 +6928,69 @@ function accData(j, bin, ai){
 
   // safeName() lives in the app script, so pin it statically: the .slice(0,100) cap must be
   // followed by a guard dropping an orphaned trailing high surrogate.
-  ok(/\.slice\(0,100\)[\s\S]{0,150}?\[\\uD800-\\uDBFF\]\$\//.test(html),
-    'safeName() drops an orphaned high surrogate after its .slice(0,100) cap');
+  // patrol 2026-12-14 strengthens this pin for the generalized guard: not only a trailing high
+  // surrogate created by the cap, but every unmatched surrogate anywhere in the stem is dropped.
+  ok(/\.slice\(0,100\)[\s\S]{0,500}?\[\\uD800-\\uDBFF\]\[\\uDC00-\\uDFFF\]\?\|\[\\uDC00-\\uDFFF\]\/g/.test(html),
+    'safeName() drops lone surrogates anywhere after its .slice(0,100) cap');
+}
+
+/* ---- patrol 2026-12-14: lone surrogates are dropped wherever they occur, never transliterated ---- */
+{
+  // Residual observation from the 2026-12-11 patrol: the first guard only covered an orphaned high
+  // surrogate produced by slice() at the end. Probes of the pristine implementation showed crafted
+  // input could instead carry an isolated low surrogate at the start, or isolated high/low units in
+  // the middle, straight through sanitizeMeta(); TextEncoder later turned them into U+FFFD silently.
+  // The contract is drop-only (never substitute another character) and valid pairs are bit-for-bit kept.
+  const hasLone = str => {
+    for (let i=0; i<str.length; i++){
+      const c = str.charCodeAt(i);
+      if (c>=0xD800 && c<=0xDBFF){
+        const n = str.charCodeAt(i+1);
+        if (n>=0xDC00 && n<=0xDFFF){ i++; continue; }
+        return true;
+      }
+      if (c>=0xDC00 && c<=0xDFFF) return true;
+    }
+    return false;
+  };
+
+  const cases = [
+    ['leading isolated low', '\uDC00abc', 'abc'],
+    ['middle isolated high', 'ab\uD800cd', 'abcd'],
+    ['middle isolated low', 'ab\uDC00cd', 'abcd'],
+    ['trailing isolated low', 'abc\uDC00', 'abc'],
+  ];
+  for (const [label, input, want] of cases){
+    const got = H.sanitizeMeta({ title: input }).title;
+    ok(got === want,
+      `patrol 2026-12-14: sanitizeMeta drops a ${label} (${JSON.stringify(got)})`);
+    ok(!hasLone(got), `patrol 2026-12-14: no lone surrogate remains after ${label}`);
+  }
+
+  const paired = 'pre\u{1F600}mid\u{1F4A7}post';
+  ok(H.sanitizeMeta({ title: paired }).title === paired,
+    'patrol 2026-12-14: valid surrogate pairs are preserved exactly');
+  ok(H.sanitizeMeta({ title: '\uD800\uD83D\uDE00x' }).title === '\u{1F600}x',
+    'patrol 2026-12-14: only the unmatched unit is dropped when a valid pair follows it');
+
+  const loaded = H.deserialize(JSON.stringify({
+    app:'hina', params:{}, meta:{ title:'\uDC00ab\uD800cd\uDC00' }
+  })).meta.title;
+  ok(loaded === 'abcd' && !hasLone(loaded),
+    'patrol 2026-12-14: deserialize()-loaded meta carries no leading/middle/trailing lone surrogates');
+
+  const ex = H.exportVRM(B, P, {
+    title:'\uDC00ab\uD800cd\uDC00', author:'au\uDC00th\uD800'
+  }, H.b64ToBytes(H.PNG1)).json.extensions.VRM.meta;
+  ok(ex.title === 'abcd' && ex.author === 'auth',
+    'patrol 2026-12-14: exportVRM str() drops lone surrogates anywhere in generated VRM meta');
+
+  const _patrolSnSrc = html.slice(html.indexOf('const WIN_RESERVED'), html.indexOf('function fnameStem'));
+  ok(_patrolSnSrc.includes('function safeName'),
+    'patrol 2026-12-14: safeName extraction sentinel (the app source window is live)');
+  const patrolSafeName = new Function(_patrolSnSrc + '; return safeName;')();
+  ok(patrolSafeName('\uDC00ab\uD800cd\uDC00\u{1F600}', 'fb') === 'abcd\u{1F600}',
+    'patrol 2026-12-14: safeName drops leading/middle/trailing lone surrogates but keeps valid pairs');
 }
 
 /* ---- Round 528: camera rotate uses a per-pointer anchor (multi-touch jump fix) ---- */

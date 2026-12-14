@@ -1520,7 +1520,10 @@ function safeName(s, fb){
     .replace(/[\u202a-\u202e\u2066-\u2069]/g,'')    // BIDI overrides: filename display spoofing
     .replace(/[\\/:*?"<>|]/g,'_')   // path separators and Windows-illegal characters
     .slice(0,100)
-    .replace(/[\uD800-\uDBFF]$/,'') // a cap landing mid-pair leaves an orphaned high surrogate
+    // Same drop-only lone-surrogate semantics as core stripLoneSurrogates(); duplicated because
+    // safeName is outside HINA-CORE and is extracted standalone by tests. Applied after slice():
+    // the cap itself can split a valid pair, while loaded input can carry lone surrogates anywhere.
+    .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]?|[\uDC00-\uDFFF]/g, m => m.length===2 ? m : '')
     .replace(/^[.]+/,'')            // no hidden files, no dot-only names
     .replace(/[. ]+$/,'');          // Windows silently strips trailing dots and spaces
   v = v.replace(WIN_RESERVED, '$1_');

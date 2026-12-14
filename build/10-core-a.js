@@ -442,10 +442,14 @@ const META_ENUMS = {
 // (U+D800–U+DBFF) as the last code unit — a malformed string that would then flow into
 // app state, VRM meta and filenames. Drop that one unit after capping so truncation
 // never splits a pair (result is cap−1 units; a pair that ends exactly on the cap is untouched).
-function loneHighTail(s){
-  const c = s.charCodeAt(s.length-1);
-  return (c>=0xD800 && c<=0xDBFF) ? s.slice(0,-1) : s;
+// patrol 2026-12-14: crafted input can ALSO carry lone surrogates at the start or in the middle,
+// not just produce one at the truncation boundary. Generalise the same "drop, never substitute"
+// semantics to every unmatched surrogate while preserving each valid pair exactly as-is.
+function stripLoneSurrogates(s){
+  return s.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]?|[\uDC00-\uDFFF]/g, m => m.length===2 ? m : '');
 }
+// Historical name kept exported for the existing core surface; the guard is no longer tail-only.
+function loneHighTail(s){ return stripLoneSurrogates(s); }
 function sanitizeMeta(m){
   const o = {};
   if (!m || typeof m!=='object') return o;
@@ -462,7 +466,7 @@ function sanitizeMeta(m){
     // app state, so the UI showed a value the exporter would silently cut to 256 - precisely the
     // silent truncation the maxlength="256" attributes were added to prevent. Normalising here
     // makes the load path, the input fields and the exporter agree on one contract, not three.
-    o[k]=loneHighTail(v.replace(/[\u0000-\u001f]/g,'').slice(0,256));
+    o[k]=stripLoneSurrogates(v.replace(/[\u0000-\u001f]/g,'').slice(0,256));
   }
   return o;
 }
