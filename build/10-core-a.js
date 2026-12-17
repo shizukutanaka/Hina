@@ -461,12 +461,12 @@ function sanitizeMeta(m){
     if (typeof v!=='string') continue;
     if (META_ENUMS[k]){ if (META_ENUMS[k].includes(v)) o[k]=v; continue; }
     // Round 535: free-text meta fields get the SAME normalisation the VRM writer's str() applies
-    // (strip C0 control chars, cap at 256). Found by actually attacking the load paths in a real
+    // (strip C0/DEL/BIDI control characters, cap at 256). Found by actually attacking the load paths in a real
     // browser: a crafted .hina.json carrying a 5,000-character title was accepted verbatim into
     // app state, so the UI showed a value the exporter would silently cut to 256 - precisely the
     // silent truncation the maxlength="256" attributes were added to prevent. Normalising here
     // makes the load path, the input fields and the exporter agree on one contract, not three.
-    o[k]=stripLoneSurrogates(v.replace(/[\u0000-\u001f]/g,'').slice(0,256));
+    o[k]=stripLoneSurrogates(v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,256));
   }
   return o;
 }

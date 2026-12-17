@@ -9786,6 +9786,51 @@ function accData(j, bin, ai){
     + (noSentinel.length ? ' [NO SENTINEL: ' + noSentinel.join(', ') + ']' : ''));
 }
 
+/* ---- patrol 2026-12-17: free-text meta drops DEL and BIDI controls on every core path ---- */
+{
+  const bidi = '\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069';
+  const noise = 'ab\u007fcd' + bidi + 'ef';
+  const want = 'abcdef';
+  const badRe = /[\u007f\u202a-\u202e\u2066-\u2069]/;
+
+  const freeKeys = ['title','version','author','contact','reference','licenseUrl'];
+  const input = {};
+  for (const k of freeKeys) input[k] = noise;
+  const cleaned = H.sanitizeMeta(input);
+  for (const k of freeKeys){
+    ok(cleaned[k] === want && !badRe.test(cleaned[k]),
+      `patrol 2026-12-17: sanitizeMeta drops DEL and every BIDI override/isolate from ${k}`);
+  }
+
+  const ordinary = '名前 abc 123 \u{1F600} —…';
+  ok(H.sanitizeMeta({ title: ordinary }).title === ordinary,
+    'patrol 2026-12-17: ordinary text, non-BMP characters and valid surrogate pairs are preserved exactly');
+
+  const direct = H.deserialize(JSON.stringify({ app:'hina', params:{}, meta:{ title: noise } })).meta.title;
+  ok(direct === want && !badRe.test(direct),
+    'patrol 2026-12-17: deserialize()-loaded meta drops DEL and BIDI controls');
+
+  const saved = H.serialize(H.defaults(), { title: noise, author: noise }, H.defaultExprMix());
+  ok(!badRe.test(saved),
+    'patrol 2026-12-17: serialize() writes no DEL or BIDI control characters in free-text meta');
+  const restored = H.deserialize(saved);
+  ok(restored.meta.title === want && restored.meta.author === want,
+    'patrol 2026-12-17: a serialize()/deserialize() round trip keeps the same cleaned free-text meta');
+
+  const orderProbe = 'x'.repeat(255) + '\u202e' + 'y';
+  const orderClean = H.sanitizeMeta({ title: orderProbe }).title;
+  ok(orderClean.length === 256 && orderClean.endsWith('y') && !badRe.test(orderClean),
+    'patrol 2026-12-17: controls are removed before the 256-unit cap, so they do not consume the text budget');
+
+  const ex = H.exportVRM(B, P, {
+    title: noise, version: noise, author: noise, contact: noise, reference: noise,
+    license: 'Other', licenseUrl: noise
+  }, H.b64ToBytes(H.PNG1)).json.extensions.VRM.meta;
+  const vrmText = [ex.title, ex.version, ex.author, ex.contactInformation, ex.reference, ex.otherLicenseUrl];
+  ok(vrmText.every(v => v === want && !badRe.test(v)),
+    'patrol 2026-12-17: exportVRM leaves no DEL or BIDI controls in any free-text VRM meta field');
+}
+
 /* ---- selfTest ---- */
 {
   const st = H.selfTest();

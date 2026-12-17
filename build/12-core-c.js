@@ -145,7 +145,7 @@ function exportVRM(build, p, meta, pngBytes, thumbPngBytes, exprMix){
   nodes.push({name:'Body', mesh:0, skin:0});
 
   /* VRM meta (sanitized) */
-  const str=(v,d)=>{ const s=typeof v==='string'?stripLoneSurrogates(v.replace(/[\u0000-\u001f]/g,'').slice(0,256)):''; return s.trim()?s:d; };
+  const str=(v,d)=>{ const s=typeof v==='string'?stripLoneSurrogates(v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,256)):''; return s.trim()?s:d; };
   const pick=(v,arr,d)=>arr.includes(v)?v:d;
   const vrmMeta={
     title: str(meta.title,'Hina Avatar'),
