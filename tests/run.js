@@ -9944,7 +9944,7 @@ function accData(j, bin, ai){
   };
   const matrixDiffs = parityRows.filter(r => r.sig !== expectedSig(r.cp, r.pos));
   ok(matrixDiffs.length === 0,
-    'sanitizer parity: all 1,536 layer/position probes match the fixed expectation matrix'
+    'sanitizer parity: all 1,536 code point/position matrix cells match the fixed expectation matrix'
     + (matrixDiffs.length ? ' [DIFF: ' + matrixDiffs.map(r =>
         cpHex(r.cp) + '@' + r.pos + '=' + r.sig + ' expected ' + expectedSig(r.cp, r.pos)).join(' ') + ']' : ''));
 
@@ -9955,12 +9955,7 @@ function accData(j, bin, ai){
   ok(sameCps(mismatchCpsAt('middle'), expectedFileReplaceCps),
     'sanitizer parity: exhaustive middle-position mismatch list is exactly the nine intentional filename replacements'
     + diffText(mismatchCpsAt('middle'), expectedFileReplaceCps));
-  const expectedEdgeMismatchCps = expandCpRanges([
-    [0x0022,0x0022],[0x002a,0x002a],[0x002f,0x002f],[0x003a,0x003a],[0x003c,0x003c],
-    [0x003e,0x003e],[0x003f,0x003f],[0x005c,0x005c],[0x007c,0x007c],
-    [0x0020,0x0020],[0x002e,0x002e],[0x00a0,0x00a0],[0x2000,0x200a],
-    [0x2028,0x2029],[0x202f,0x202f],[0x205f,0x205f],[0xfeff,0xfeff],
-  ]);
+  const expectedEdgeMismatchCps = [...new Set([...expectedFileReplaceCps, ...expectedEdgeDropCps])];
   ok(sameCps(mismatchCpsAt('leading'), expectedEdgeMismatchCps),
     'sanitizer parity: exhaustive leading-edge mismatch list is filename replacement plus intentional edge trimming'
     + diffText(mismatchCpsAt('leading'), expectedEdgeMismatchCps));
