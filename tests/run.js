@@ -9831,6 +9831,158 @@ function accData(j, bin, ai){
     'patrol 2026-12-17: exportVRM leaves no DEL or BIDI controls in any free-text VRM meta field');
 }
 
+/* ---- lane 2026-12-18: exhaustive three-layer sanitizer charset parity fixture ---- */
+{
+  // The three layers are behaviourally distinct but share one control-character contract:
+  //   meta  = sanitizeMeta(), the input/load/app-state layer;
+  //   vrm   = exportVRM()'s str(), the saved VRM metadata layer;
+  //   file  = safeName(), the filename/display layer.
+  // Probe every code point in U+0000..U+00FF, all of General Punctuation (which contains the
+  // BIDI controls), and every other Unicode Cf block relevant to format controls. The sentinel
+  // characters are valid non-BMP pairs outside the scan set, so keep/drop/replace cannot be
+  // confused with one another. Middle position isolates the character-set decision; leading and
+  // trailing positions additionally expose safeName()'s intentional edge normalisation.
+  const _paritySnSrc = html.slice(html.indexOf('const WIN_RESERVED'), html.indexOf('function fnameStem'));
+  ok(_paritySnSrc.includes('function safeName'),
+    'sanitizer parity: safeName extraction sentinel (the app source window is live)');
+  const paritySafeName = new Function(_paritySnSrc + '; return safeName;')();
+  const expandCpRanges = ranges => {
+    const out = [];
+    for (const [lo, hi] of ranges) for (let cp=lo; cp<=hi; cp++) if (!out.includes(cp)) out.push(cp);
+    return out;
+  };
+  const parityRanges = [
+    [0x0000,0x00ff],
+    [0x0600,0x0605],[0x061c,0x061c],[0x06dd,0x06dd],[0x070f,0x070f],
+    [0x0890,0x0891],[0x08e2,0x08e2],[0x180e,0x180e],
+    [0x2000,0x206f],[0xfeff,0xfeff],[0xfff9,0xfffb],
+    [0x110bd,0x110bd],[0x110cd,0x110cd],[0x13430,0x1343f],
+    [0x1bca0,0x1bca3],[0x1d173,0x1d17a],[0xe0001,0xe0001],[0xe0020,0xe007f],
+  ];
+  const parityCps = expandCpRanges(parityRanges);
+  ok(parityCps.length === 512,
+    `sanitizer parity: fixture still scans the intended 512 code points (got ${parityCps.length})`);
+  const parityRequired = expandCpRanges([
+    [0x0000,0x001f],[0x007f,0x007f],[0x0080,0x009f],
+    [0x200e,0x200f],[0x202a,0x202e],[0x2066,0x2069],[0xfeff,0xfeff],
+    [0x13430,0x1343f],[0x1bca0,0x1bca3],[0xe0001,0xe0001],[0xe0020,0xe007f],
+  ]);
+  ok(parityRequired.every(cp => parityCps.includes(cp)),
+    'sanitizer parity: C0/C1, DEL, BIDI, BOM and supplementary format-control ranges are all covered');
+
+  const cpHex = cp => 'U+' + cp.toString(16).toUpperCase().padStart(4,'0');
+  const cpList = cps => cps.map(cpHex).join(' ');
+  const cpDiff = (actual, expected) => {
+    const a = new Set(actual), e = new Set(expected);
+    return {
+      missing: [...e].filter(cp => !a.has(cp)),
+      extra: [...a].filter(cp => !e.has(cp)),
+    };
+  };
+  const sameCps = (actual, expected) => {
+    const d = cpDiff(actual, expected);
+    return d.missing.length === 0 && d.extra.length === 0;
+  };
+  const diffText = (actual, expected) => {
+    const d = cpDiff(actual, expected);
+    return (d.missing.length ? ' missing[' + cpList(d.missing) + ']' : '')
+         + (d.extra.length ? ' extra[' + cpList(d.extra) + ']' : '');
+  };
+
+  const L = '\u{1F600}', R = '\u{1F601}';
+  const parityPositions = {
+    middle:   { input: ch => L+ch+R, removed: L+R,   replaced: L+'_'+R },
+    leading:  { input: ch => ch+L+R, removed: L+R,   replaced: '_'+L+R },
+    trailing: { input: ch => L+R+ch, removed: L+R,   replaced: L+R+'_' },
+  };
+  const parityPng = H.b64ToBytes(H.PNG1);
+  const parityRows = [];
+  for (const pos of Object.keys(parityPositions)){
+    const shape = parityPositions[pos];
+    for (const cp of parityCps){
+      const ch = String.fromCodePoint(cp);
+      const input = shape.input(ch);
+      const metaOut = H.sanitizeMeta({ title: input }).title;
+      const vrmOut = H.exportVRM(B, P, { title: input }, parityPng).json.extensions.VRM.meta.title;
+      const fileOut = paritySafeName(input, 'fb');
+      const classify = out => out === input ? 'keep'
+        : out === shape.removed ? 'drop'
+        : out === shape.replaced ? 'replace'
+        : 'other';
+      const parts = [classify(metaOut), classify(vrmOut), classify(fileOut)];
+      parityRows.push({ cp, pos, parts, sig: parts.join('/'), outs: [metaOut, vrmOut, fileOut], input });
+    }
+  }
+  ok(parityRows.length === parityCps.length * 3,
+    'sanitizer parity: every scanned code point was probed in middle, leading and trailing positions');
+  ok(parityRows.every(r => !r.parts.includes('other')),
+    'sanitizer parity: probes never produce an unexplained transformation outside keep/drop/replace'
+    + (parityRows.some(r => r.parts.includes('other'))
+      ? ' [OTHER: ' + parityRows.filter(r => r.parts.includes('other')).slice(0,20)
+          .map(r => cpHex(r.cp) + '@' + r.pos + '=' + r.outs.map(JSON.stringify).join('|')).join(' ') + ']'
+      : ''));
+
+  // Fixed expectation matrix. Compact range notation is the fixture:
+  //   drop/drop/drop:       U+0000..001F, U+007F, U+202A..202E, U+2066..2069
+  //   keep/keep/replace:    U+0022 U+002A U+002F U+003A U+003C U+003E U+003F U+005C U+007C
+  //   keep/keep/drop edge:  U+0020 U+002E U+00A0 U+2000..200A U+2028..2029 U+202F U+205F U+FEFF
+  //   everything else:      keep/keep/keep
+  const expectedDropCps = expandCpRanges([[0x0000,0x001f],[0x007f,0x007f],[0x202a,0x202e],[0x2066,0x2069]]);
+  const expectedFileReplaceCps = [0x0022,0x002a,0x002f,0x003a,0x003c,0x003e,0x003f,0x005c,0x007c];
+  const expectedEdgeDropCps = expandCpRanges([
+    [0x0020,0x0020],[0x002e,0x002e],[0x00a0,0x00a0],[0x2000,0x200a],
+    [0x2028,0x2029],[0x202f,0x202f],[0x205f,0x205f],[0xfeff,0xfeff],
+  ]);
+  const expectedDropSet = new Set(expectedDropCps);
+  const expectedFileReplaceSet = new Set(expectedFileReplaceCps);
+  const expectedEdgeDropSet = new Set(expectedEdgeDropCps);
+  const expectedSig = (cp, pos) => {
+    if (expectedDropSet.has(cp)) return 'drop/drop/drop';
+    if (expectedFileReplaceSet.has(cp)) return 'keep/keep/replace';
+    if (pos !== 'middle' && expectedEdgeDropSet.has(cp)) return 'keep/keep/drop';
+    return 'keep/keep/keep';
+  };
+  const matrixDiffs = parityRows.filter(r => r.sig !== expectedSig(r.cp, r.pos));
+  ok(matrixDiffs.length === 0,
+    'sanitizer parity: all 1,536 layer/position probes match the fixed expectation matrix'
+    + (matrixDiffs.length ? ' [DIFF: ' + matrixDiffs.map(r =>
+        cpHex(r.cp) + '@' + r.pos + '=' + r.sig + ' expected ' + expectedSig(r.cp, r.pos)).join(' ') + ']' : ''));
+
+  // Enumerate every cross-layer disagreement. In the middle position the only intentional deltas
+  // are the nine filesystem-illegal printable ASCII characters, which safeName replaces with '_'.
+  const rowsAt = pos => parityRows.filter(r => r.pos === pos);
+  const mismatchCpsAt = pos => rowsAt(pos).filter(r => new Set(r.parts).size > 1).map(r => r.cp);
+  ok(sameCps(mismatchCpsAt('middle'), expectedFileReplaceCps),
+    'sanitizer parity: exhaustive middle-position mismatch list is exactly the nine intentional filename replacements'
+    + diffText(mismatchCpsAt('middle'), expectedFileReplaceCps));
+  const expectedEdgeMismatchCps = expandCpRanges([
+    [0x0022,0x0022],[0x002a,0x002a],[0x002f,0x002f],[0x003a,0x003a],[0x003c,0x003c],
+    [0x003e,0x003e],[0x003f,0x003f],[0x005c,0x005c],[0x007c,0x007c],
+    [0x0020,0x0020],[0x002e,0x002e],[0x00a0,0x00a0],[0x2000,0x200a],
+    [0x2028,0x2029],[0x202f,0x202f],[0x205f,0x205f],[0xfeff,0xfeff],
+  ]);
+  ok(sameCps(mismatchCpsAt('leading'), expectedEdgeMismatchCps),
+    'sanitizer parity: exhaustive leading-edge mismatch list is filename replacement plus intentional edge trimming'
+    + diffText(mismatchCpsAt('leading'), expectedEdgeMismatchCps));
+  ok(sameCps(mismatchCpsAt('trailing'), expectedEdgeMismatchCps),
+    'sanitizer parity: exhaustive trailing-edge mismatch list is filename replacement plus intentional edge trimming'
+    + diffText(mismatchCpsAt('trailing'), expectedEdgeMismatchCps));
+
+  // The security-control set itself is not positional: all three layers drop it in all positions.
+  for (const pos of Object.keys(parityPositions)){
+    const actualDrop = rowsAt(pos).filter(r => r.sig === 'drop/drop/drop').map(r => r.cp);
+    ok(sameCps(actualDrop, expectedDropCps),
+      `sanitizer parity: C0/DEL/BIDI drop set is exact and positional-independent at ${pos}`
+      + diffText(actualDrop, expectedDropCps));
+  }
+
+  // C1 is deliberately outside the stripping contract fixed by PR #10. The scan records the
+  // current uniform behaviour without expanding that contract in this lane.
+  const c1Rows = rowsAt('middle').filter(r => r.cp >= 0x0080 && r.cp <= 0x009f);
+  ok(c1Rows.length === 32 && c1Rows.every(r => r.sig === 'keep/keep/keep'),
+    'sanitizer parity: C1 U+0080..U+009F is uniformly preserved in all layers (recorded as contract-out, not corrected here)');
+}
+
 /* ---- selfTest ---- */
 {
   const st = H.selfTest();
