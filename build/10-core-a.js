@@ -161,13 +161,20 @@ const SUBCOLOR_OUTFITS = ['shirts'];
 const usesClothSub = outfit => SUBCOLOR_OUTFITS.includes(outfit);
 function defaults(){ const p={}; for(const k in PARAMS) p[k]=PARAMS[k].def; return p; }
 
+function numValue(v){
+  if (typeof v==='number') return Number.isFinite(v) ? v : undefined;
+  if (typeof v==='string' && v.trim()!==''){
+    const n=Number(v);
+    if (Number.isFinite(n)) return n;
+  }
+}
 function sanitize(p){
   const o=defaults();
   if (!p || typeof p!=='object') return o;
   for(const k in PARAMS){
     const s=PARAMS[k], v=p[k];
     if (v===undefined) continue;
-    if (s.k==='num'){ const n=Number(v); if (Number.isFinite(n)) o[k]=M.clamp(n,s.min,s.max); }
+    if (s.k==='num'){ const n=numValue(v); if (n!==undefined) o[k]=M.clamp(n,s.min,s.max); }
     else if (s.k==='enum'){ if (s.opts.includes(v)) o[k]=v; }
     else if (s.k==='bool'){ o[k]=!!v; }
     else if (s.k==='color'){ if (typeof v==='string' && HEXRE.test(v)) o[k]=v.toLowerCase(); }
@@ -489,8 +496,8 @@ function sanitizeExprMix(x){
     if (!src || typeof src!=='object') continue; // missing/invalid entry keeps the identity default
     const m = {};
     for (const k of EXPR_INGREDIENTS){
-      const n = Number(src[k]);
-      if (!Number.isFinite(n)) continue;
+      const n = numValue(src[k]);
+      if (n===undefined) continue;
       const w = Math.round(M.clamp(n,0,100));
       if (w>0) m[k]=w;
     }

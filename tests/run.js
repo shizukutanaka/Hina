@@ -9978,6 +9978,32 @@ function accData(j, bin, ai){
     'sanitizer parity: C1 U+0080..U+009F is uniformly preserved in all layers (recorded as contract-out, not corrected here)');
 }
 
+{
+  const heightDef = H.PARAMS.height.def;
+  const badNumInputs = [null, true, false, '', '  ', [], [1.5], {}];
+  for (const v of badNumInputs){
+    ok(H.sanitize({height:v}).height === heightDef,
+      `patrol 2026-12-19: sanitize() keeps the height default for non-number/non-numeric-string input ${JSON.stringify(v)}`);
+  }
+  ok(H.sanitize({height:1.5}).height === 1.5,
+    'patrol 2026-12-19: sanitize() still accepts a finite number');
+  ok(H.sanitize({height:'1.5'}).height === 1.5,
+    'patrol 2026-12-19: sanitize() still accepts a numeric string');
+  ok(H.sanitize({height:' 1.5 '}).height === 1.5,
+    'patrol 2026-12-19: sanitize() still accepts a numeric string with surrounding whitespace');
+
+  for (const v of badNumInputs){
+    ok(JSON.stringify(H.sanitizeExprMix({joy:{joy:v}}).joy) === '{}',
+      `patrol 2026-12-19: sanitizeExprMix() drops a non-number/non-numeric-string ingredient ${JSON.stringify(v)}`);
+  }
+  ok(H.sanitizeExprMix({joy:{joy:50}}).joy.joy === 50,
+    'patrol 2026-12-19: sanitizeExprMix() still accepts a finite number');
+  ok(H.sanitizeExprMix({joy:{joy:'50'}}).joy.joy === 50,
+    'patrol 2026-12-19: sanitizeExprMix() still accepts a numeric string');
+  ok(H.sanitizeExprMix({joy:{joy:' 50 '}}).joy.joy === 50,
+    'patrol 2026-12-19: sanitizeExprMix() still accepts a numeric string with surrounding whitespace');
+}
+
 /* ---- selfTest ---- */
 {
   const st = H.selfTest();
