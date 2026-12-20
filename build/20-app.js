@@ -13,7 +13,13 @@ let activePresetId = null, lastGachaSeed = null;
 // Canonical [0, 4294967295] range a gacha seed must satisfy (rng()'s mulberry32 domain).
 // Shared by loadState(), the ?seed= URL parser, and the manual seed <input> (Round 493) so the
 // three sites that assign lastGachaSeed can't drift out of sync on what counts as valid.
-function clampSeed(v){ const n=Math.round(Number(v)); return (Number.isFinite(n)&&n>=0) ? Math.min(n,4294967295) : null; }
+function clampSeed(v){
+  // Number() alone invents plausible seeds from empty strings and type-confusion values
+  // (''→0, false→0, true→1, [5]→5). Only an actual number or non-empty string may parse.
+  if ((typeof v!=='number' && typeof v!=='string') || (typeof v==='string' && v.trim()==='')) return null;
+  const n=Math.round(Number(v));
+  return (Number.isFinite(n)&&n>=0) ? Math.min(n,4294967295) : null;
+}
 // Native <input type=range> mutates its value (firing 'input' directly, with no preceding
 // 'pointerdown') on Arrow keys AND Home/End/PageUp/PageDown — all five are "jump" keys, not just
 // Arrow*. Round 491 added onkeydown captureUndo() for Arrow keys on both sliders below but missed
@@ -43,6 +49,9 @@ let exprMix = HINA.defaultExprMix();
 let exprEdOpen = {joy:false, angry:false, sorrow:false, fun:false};
 let build = null;
 const t = k => (HINA.I18N[lang] && HINA.I18N[lang][k]) || k;
+// Strict byte→text boundary for .hina.json files. FileReader.readAsText() would instead
+// replacement-decode malformed UTF-8 into U+FFFD before deserialize() could reject it.
+function decodeJsonUtf8(bytes){ return new TextDecoder('utf-8',{fatal:true}).decode(bytes); }
 
 const LS = 'hina.v1';
 // Safari Private mode allows setItem but writes don't persist. Verify with a roundtrip
@@ -1319,7 +1328,7 @@ function renderOut(bd){
           return;
         }
         const d=HINA.deserialize(text);
-        if(d){ captureUndo(); params=d.params; Object.assign(meta,d.meta); exprMix=d.exprMix; activePresetId=null; lastGachaSeed=null;
+        if(d){ captureUndo(); params=d.params; meta=Object.assign({},META_DEFAULTS,d.meta); exprMix=d.exprMix; activePresetId=null; lastGachaSeed=null;
           rebuild(); renderBody(); saveState();
           const tb=$('tabBody'); if(tb) tb.focus();
           const sr=$('srStatus'); if(sr) sr.textContent=t('btn.pasteJson.ok'); }
@@ -1337,13 +1346,18 @@ function renderOut(bd){
       if (!f.name.endsWith('.json') && f.type!=='application/json'){ showErr(t('err.loadFailed')); e.target.value=''; return; }
       if(f.size>2*1024*1024){ showErr(t('err.loadTooLarge')); e.target.value=''; return; }
       const rd=new FileReader();
-      rd.onload=()=>{ const d=HINA.deserialize(String(rd.result));
-        if (d){ captureUndo(); params=d.params; Object.assign(meta,d.meta); exprMix=d.exprMix; activePresetId=null; lastGachaSeed=null; rebuild(); renderBody(); saveState();
+      rd.onload=()=>{
+        // readAsText() replacement-decodes malformed UTF-8 to U+FFFD before validation;
+        // decode the bytes strictly so a corrupted save fails loudly instead of changing text.
+        let text; try{ text=decodeJsonUtf8(rd.result); }
+        catch(err){ showErr(t('err.loadFailed')); return; }
+        const d=HINA.deserialize(text);
+        if (d){ captureUndo(); params=d.params; meta=Object.assign({},META_DEFAULTS,d.meta); exprMix=d.exprMix; activePresetId=null; lastGachaSeed=null; rebuild(); renderBody(); saveState();
           const tb=$('tabBody'); if(tb) tb.focus();
           const sr=$('srStatus'); if(sr) sr.textContent=t('a11y.loadedJson').replace('{name}',f.name); }
         else { showErr(t('err.loadFailed')); } };
       rd.onerror=rd.onabort=()=>showErr(t('err.loadFailed'));
-      rd.readAsText(f); e.target.value=''; }});
+      rd.readAsArrayBuffer(f); e.target.value=''; }});
   bd.append(file);
   bd.append(el('button',{type:'button', class:'btn wide', onclick:()=>file.click()}, t('btn.loadJson')));
   bd.append(el('div',{class:'limit', style:'text-align:center;margin-bottom:8px'}, t('hint.dropJson')));
@@ -1926,7 +1940,7 @@ document.body.addEventListener('drop',e=>{
   // expression-preview hint if one is active, not the generic default) — drop dropped the
   // ternary and always used _hintDefault(). Harmless on a successful load (rebuild() resets
   // activeExpr=null anyway, making _hintDefault() correct by the time anyone reads it), but a
-  // dropped file with a valid .json name/type that fails deserialize() (FileReader.readAsText is
+  // dropped file with a valid .json name/type that fails deserialize() (FileReader is
   // genuinely async) briefly shows the wrong hint until showErr() supersedes it moments later.
   const h=$('hint'); if(h){ h.style.color=''; h.textContent=activeExpr?t('expr.'+activeExpr)+' — '+t('hint.exprOff'):_hintDefault(); }
   if (!e.dataTransfer.files.length) return;
@@ -1935,13 +1949,18 @@ document.body.addEventListener('drop',e=>{
   if (!f.name.endsWith('.json') && f.type!=='application/json') { showErr(t('err.loadFailed')); return; }
   if (f.size>2*1024*1024) { showErr(t('err.loadTooLarge')); return; }
   const rd=new FileReader();
-  rd.onload=()=>{ const d=HINA.deserialize(String(rd.result));
-    if (d){ captureUndo(); params=d.params; Object.assign(meta,d.meta); exprMix=d.exprMix; activePresetId=null; lastGachaSeed=null; rebuild(); renderBody(); saveState();
+  rd.onload=()=>{
+    // Same strict-decode contract as the file-input path above: malformed UTF-8 is corrupt input,
+    // not text that may be silently rewritten with U+FFFD.
+    let text; try{ text=decodeJsonUtf8(rd.result); }
+    catch(err){ showErr(t('err.loadFailed')); return; }
+    const d=HINA.deserialize(text);
+    if (d){ captureUndo(); params=d.params; meta=Object.assign({},META_DEFAULTS,d.meta); exprMix=d.exprMix; activePresetId=null; lastGachaSeed=null; rebuild(); renderBody(); saveState();
       const tb=$('tabBody'); if(tb) tb.focus();
       const sr=$('srStatus'); if(sr) sr.textContent=t('a11y.loadedJson').replace('{name}',f.name); }
     else { showErr(t('err.loadFailed')); } };
   rd.onerror=rd.onabort=()=>showErr(t('err.loadFailed'));
-  rd.readAsText(f);
+  rd.readAsArrayBuffer(f);
 });
 // Roving tabindex: arrow keys navigate between tabs (ARIA tablist pattern)
 $('tabs').addEventListener('keydown',e=>{
