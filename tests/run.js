@@ -298,7 +298,7 @@ ok(H.I18N.ja['about.close'] && H.I18N.en['about.close'], 'about.close button lab
   ok(H.sanitize({hairStyle: 'mohawk'}).hairStyle === d.hairStyle, 'sanitize rejects bad enum');
   ok(H.sanitize({skinTone: 'red'}).skinTone === d.skinTone, 'sanitize rejects bad color');
   ok(H.sanitize({skinTone: '#FFD6BD'}).skinTone === '#ffd6bd', 'sanitize lowercases color');
-  ok(H.sanitize({ahoge: 0}).ahoge === false, 'sanitize coerces bool');
+  ok(H.sanitize({ahoge: 0}).ahoge === d.ahoge, 'sanitize rejects non-boolean bool input');
   ok(H.sanitize({height: 'NaN'}).height === d.height, 'sanitize ignores non-finite num');
 }
 
@@ -1144,7 +1144,7 @@ function accData(j, bin, ai){
   // saved file disagreed with what deserialize() would read back. The output JSON must
   // carry sanitized params: out-of-range clamped, invalid enum/color reset to defaults,
   // unknown keys dropped.
-  const dirty = { height: 9999, hairColor: 'red', outfit: 'evil', bogus: 1, blush: 'x', ahoge: 'yes' };
+  const dirty = { height: 9999, hairColor: 'red', outfit: 'evil', bogus: 1, blush: 'x', ahoge: 'yes', springOff: 'yes', socks: 0 };
   const raw = JSON.parse(H.serialize(dirty, { title: 't' }, null));
   ok(raw.params.height === H.PARAMS.height.max,
     'serialize output params: out-of-range num clamped to max in written JSON');
@@ -1157,7 +1157,9 @@ function accData(j, bin, ai){
   ok(raw.params.blush === H.defaults().blush,
     'serialize output params: non-finite num falls back to default in written JSON');
   ok(raw.params.ahoge === true,
-    'serialize output params: bool coerced in written JSON');
+    'serialize output params: invalid bool string falls back to the ahoge default in written JSON');
+  ok(raw.params.springOff === false && raw.params.socks === true,
+    'serialize output params: non-boolean bool input never invents true/false values');
   // written params must equal what a read-back produces — save file and loaded state agree
   const back = H.deserialize(H.serialize(dirty, {}, null));
   ok(!!back && JSON.stringify(raw.params) === JSON.stringify(back.params),
@@ -1532,7 +1534,7 @@ function accData(j, bin, ai){
 
   // captureUndo wired to drag-and-drop load (window widened in Round 509 for the activeExpr hint
   // ternary added to the drop handler's opening lines)
-  const dropSection = html.slice(html.indexOf('addEventListener(\'drop\''), html.indexOf('addEventListener(\'drop\'')+1300);
+  const dropSection = html.slice(html.indexOf('addEventListener(\'drop\''), html.indexOf('addEventListener(\'drop\'')+2200);
   ok(/captureUndo/.test(dropSection),
     'drag-and-drop JSON load calls captureUndo() before applying params');
 
@@ -5728,12 +5730,12 @@ function accData(j, bin, ai){
     'en a11y.loadedJson key exists and contains {name} placeholder');
 
   // File-picker load path uses loadedJson, not savedJson
-  ok(/rd\.onload[\s\S]{0,380}a11y\.loadedJson/.test(html),
+  ok(/rd\.onload[\s\S]{0,750}a11y\.loadedJson/.test(html),
     'file-picker JSON load announces a11y.loadedJson (not savedJson) to srStatus');
 
   // Drag-and-drop load path uses loadedJson (window widened in Round 509, see above)
   const dropIdx = html.lastIndexOf("addEventListener('drop'");
-  const dropBlock = html.slice(dropIdx, dropIdx + 1600);
+  const dropBlock = html.slice(dropIdx, dropIdx + 2200);
   ok(/a11y\.loadedJson/.test(dropBlock),
     'drag-and-drop JSON load announces a11y.loadedJson (not savedJson) to srStatus');
 
@@ -5887,12 +5889,12 @@ function accData(j, bin, ai){
   // file-picker load success: tabBody.focus() after renderBody
   ok(/rd\.onload[\s\S]{0,200}tabBody[\s\S]{0,30}\.focus\(\)[\s\S]{0,200}a11y\.loadedJson/.test(html) ||
      /rd\.onload[\s\S]{0,200}a11y\.loadedJson[\s\S]{0,200}tabBody[\s\S]{0,30}\.focus\(\)/.test(html) ||
-     /rd\.onload[\s\S]{0,500}tabBody[\s\S]{0,30}\.focus\(\)/.test(html),
+     /rd\.onload[\s\S]{0,900}tabBody[\s\S]{0,30}\.focus\(\)/.test(html),
     'file-picker JSON load refocuses tabBody after renderBody (WCAG 2.4.3)');
 
   // drag-and-drop load success: tabBody.focus() after renderBody (window widened in Round 509)
   const dropIdx = html.lastIndexOf("addEventListener('drop'");
-  const dropBlock = html.slice(dropIdx, dropIdx + 1600);
+  const dropBlock = html.slice(dropIdx, dropIdx + 2200);
   ok(/tabBody[\s\S]{0,30}\.focus\(\)/.test(dropBlock),
     'drag-and-drop JSON load refocuses tabBody after renderBody (WCAG 2.4.3)');
 }
@@ -7869,7 +7871,7 @@ function accData(j, bin, ai){
   // corrupted lastGachaSeed then flowed into the seed <input>'s displayed value, the Copy Link
   // share URL, and export filenames — and a resulting "?seed=-5" link would fail the URL
   // parser's own n>=0 check on reload, exactly the "lying share link" Round 474 aimed to prevent.
-  ok(/function clampSeed\(v\)\{ const n=Math\.round\(Number\(v\)\); return \(Number\.isFinite\(n\)&&n>=0\) \? Math\.min\(n,4294967295\) : null; \}/.test(html),
+  ok(/function clampSeed\(v\)\{[\s\S]{0,500}Math\.min\(n,4294967295\)[\s\S]{0,80}\}/.test(html),
     'clampSeed() helper defines the canonical [0, 4294967295] seed range once');
   ok(/const s = clampSeed\(j\.lastGachaSeed\); if \(s!==null\) lastGachaSeed = s;/.test(html),
     'loadState() restores lastGachaSeed via clampSeed(), matching the other two assignment sites');
@@ -7879,6 +7881,79 @@ function accData(j, bin, ai){
     'clampSeed() rejects negative, NaN, and Infinity');
   ok(clampSeed(1.5)===2 && clampSeed(0)===0 && clampSeed(4294967296)===4294967295,
     'clampSeed() rounds fractional input, keeps 0 (falsy-but-valid), and clamps overflow to 2^32-1');
+}
+
+/* ---- lane 2026-12-20: pattern sweep — silent value/empty conversions at load boundaries ---- */
+{
+  // A parameter file is a full restore operation, not a metadata patch: params and exprMix are
+  // already rebuilt from complete defaults, but the three JSON-load call sites merged meta into
+  // the LIVE object. Consequently a file omitting author/contact/license inherited whichever
+  // values the current editing session happened to have, so the same file restored different
+  // metadata depending on prior unrelated state — and stale authorship/licensing could leak into
+  // the next export. All three load paths must instead rebuild meta from META_DEFAULTS + file.
+  ok(!html.includes('Object.assign(meta,d.meta)'),
+    'lane 2026-12-20: no JSON-load path merges file meta into the live meta object');
+  ok((html.match(/meta=Object\.assign\(\{\},META_DEFAULTS,d\.meta\)/g)||[]).length === 3,
+    'lane 2026-12-20: paste/file/drag-drop all rebuild meta from META_DEFAULTS plus the loaded file');
+  const mdSrc = html.match(/const META_DEFAULTS = (\{[^;]+\});/);
+  ok(!!mdSrc, 'lane 2026-12-20: META_DEFAULTS extraction sentinel is live');
+  const META_DEFAULTS = mdSrc ? new Function('return '+mdSrc[1])() : {};
+  const loadedMeta = H.deserialize(JSON.stringify({app:'hina',version:H.VERSION,params:{},meta:{title:'LOADED TITLE'}})).meta;
+  const rebuilt = Object.assign({}, META_DEFAULTS, loadedMeta);
+  ok(rebuilt.title==='LOADED TITLE' && rebuilt.author==='' && rebuilt.contact==='' && rebuilt.license==='Redistribution_Prohibited',
+    'lane 2026-12-20: rebuilding a partial meta file yields defaults for missing keys, never stale session values');
+
+  // FileReader.readAsText() uses replacement decoding: malformed UTF-8 becomes U+FFFD before
+  // deserialize() ever sees it. A byte-corrupted but otherwise valid JSON file can therefore be
+  // accepted with user text silently rewritten. JSON files are byte input, so read them as bytes
+  // and decode strictly; malformed UTF-8 must take the existing loud err.loadFailed path.
+  ok(!html.includes('readAsText(f)'),
+    'lane 2026-12-20: JSON file/drag-drop paths no longer use lossy FileReader.readAsText()');
+  ok((html.match(/readAsArrayBuffer\(f\)/g)||[]).length === 2,
+    'lane 2026-12-20: file input and drag-drop both read JSON bytes with readAsArrayBuffer()');
+  ok((html.match(/decodeJsonUtf8\(rd\.result\)/g)||[]).length === 2,
+    'lane 2026-12-20: both JSON byte loads decode through the shared strict UTF-8 boundary');
+  ok(/function decodeJsonUtf8\(bytes\)\{ return new TextDecoder\('utf-8',\{fatal:true\}\)\.decode\(bytes\); \}/.test(html),
+    'lane 2026-12-20: the shared JSON decoder uses fatal UTF-8 decoding before deserialize()');
+  const badUtf8 = new Uint8Array([0x7b,0x22,0x61,0x70,0x70,0x22,0x3a,0x22,0x68,0x69,0x6e,0x61,0x22,0x2c,0x22,0x70,0x61,0x72,0x61,0x6d,0x73,0x22,0x3a,0x7b,0x7d,0x2c,0x22,0x6d,0x65,0x74,0x61,0x22,0x3a,0x7b,0x22,0x74,0x69,0x74,0x6c,0x65,0x22,0x3a,0x22,0x61,0x62,0x63,0xff,0x64,0x65,0x66,0x22,0x7d,0x7d]);
+  let fatalThrew = false;
+  try{ new TextDecoder('utf-8',{fatal:true}).decode(badUtf8); }catch(e){ fatalThrew = true; }
+  ok(fatalThrew, 'lane 2026-12-20: fatal UTF-8 decoding rejects malformed bytes instead of substituting U+FFFD');
+  const loose = new TextDecoder('utf-8',{fatal:false}).decode(badUtf8);
+  ok(loose.includes('\ufffd') && H.deserialize(loose) !== null,
+    'lane 2026-12-20: repro baseline — the old replacement-decoding path really would accept corrupted text');
+  const goodUtf8 = new TextEncoder().encode(JSON.stringify({app:'hina',params:{},meta:{title:'雛'}}));
+  ok(H.deserialize(new TextDecoder('utf-8',{fatal:true}).decode(goodUtf8)) !== null,
+    'lane 2026-12-20: strict decoding still accepts ordinary UTF-8 JSON including non-ASCII text');
+
+  // clampSeed() shared by the seed input, URL parser and localStorage restore used Number()
+  // blindly. Empty input (''/' ') and non-string/non-number types therefore became valid seeds
+  // (''→0, false→0, true→1, [5]→5) instead of taking the established invalid-seed path.
+  // Fractional rounding is intentionally unchanged here: Round 493 pinned that policy, while
+  // these empty/type-confusion inputs have no numeric meaning at all.
+  const seedSrc = html.slice(html.indexOf('function clampSeed'), html.indexOf('// Native <input type=range'));
+  ok(seedSrc.includes('function clampSeed'), 'lane 2026-12-20: clampSeed extraction sentinel is live');
+  const actualClampSeed = new Function(seedSrc+'; return clampSeed;')();
+  for (const v of ['', ' ', null, false, true, [], [5], {}]){
+    ok(actualClampSeed(v) === null,
+      `lane 2026-12-20: clampSeed rejects empty/type-confusion input ${JSON.stringify(v)} instead of inventing a seed`);
+  }
+  ok(actualClampSeed('0')===0 && actualClampSeed('4294967296')===4294967295 && actualClampSeed(1.5)===2,
+    'lane 2026-12-20: valid zero, overflow clamping, and the pinned fractional-rounding policy are unchanged');
+
+  // The same type-confusion class was present in bool parameters: !!v turned strings/objects that do
+  // not represent booleans into true ('false'→true, '0'→true, []→true), while null became false
+  // and could therefore switch default-true options off. JSON load/save has a real boolean type, so
+  // anything else is malformed input and must keep the schema default rather than invent a value.
+  for (const v of ['false', '0', 'yes', 0, 1, null, [], {}]){
+    const out = H.sanitize({springOff:v, ahoge:v, socks:v});
+    ok(out.springOff===H.PARAMS.springOff.def && out.ahoge===H.PARAMS.ahoge.def && out.socks===H.PARAMS.socks.def,
+      `lane 2026-12-20: bool params reject non-boolean input ${JSON.stringify(v)} instead of coercing it`);
+  }
+  ok(H.sanitize({springOff:true, ahoge:false, socks:false}).springOff===true
+    && H.sanitize({springOff:true, ahoge:false, socks:false}).ahoge===false
+    && H.sanitize({springOff:true, ahoge:false, socks:false}).socks===false,
+    'lane 2026-12-20: real boolean values still pass through sanitize() exactly');
 }
 
 /* ---- Round 492: sanitizeMeta() validates enum-typed meta values (mirrors sanitize()'s enum check) ---- */

@@ -176,7 +176,7 @@ function sanitize(p){
     if (v===undefined) continue;
     if (s.k==='num'){ const n=numValue(v); if (n!==undefined) o[k]=M.clamp(n,s.min,s.max); }
     else if (s.k==='enum'){ if (s.opts.includes(v)) o[k]=v; }
-    else if (s.k==='bool'){ o[k]=!!v; }
+    else if (s.k==='bool'){ if (typeof v==='boolean') o[k]=v; }
     else if (s.k==='color'){ if (typeof v==='string' && HEXRE.test(v)) o[k]=v.toLowerCase(); }
   }
   return o;
