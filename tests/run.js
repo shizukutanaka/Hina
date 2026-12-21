@@ -10079,6 +10079,21 @@ function accData(j, bin, ai){
     'patrol 2026-12-19: sanitizeExprMix() still accepts a numeric string with surrounding whitespace');
 }
 
+{
+  const identity = JSON.stringify({joy:100});
+  ok(JSON.stringify(H.sanitizeExprMix({joy:[50]}).joy) === identity,
+    'patrol 2026-12-21: sanitizeExprMix() treats an array expression entry as invalid and keeps the identity default');
+  ok(JSON.stringify(H.sanitizeExprMix({joy:[]}).joy) === identity,
+    'patrol 2026-12-21: sanitizeExprMix() treats even an empty array entry as invalid rather than an explicit empty object');
+  const d = H.deserialize('{"app":"hina","exprMix":{"joy":[50]}}');
+  ok(d && JSON.stringify(d.exprMix.joy) === identity,
+    'patrol 2026-12-21: deserialize() keeps the identity default when a saved array expression entry is loaded');
+  ok(JSON.stringify(H.sanitizeExprMix({joy:{}}).joy) === '{}',
+    'patrol 2026-12-21: sanitizeExprMix() still honors an explicitly-provided empty object mix');
+  ok(H.sanitizeExprMix({joy:{joy:50}}).joy.joy === 50,
+    'patrol 2026-12-21: sanitizeExprMix() still accepts a normal object expression mix');
+}
+
 /* ---- selfTest ---- */
 {
   const st = H.selfTest();
