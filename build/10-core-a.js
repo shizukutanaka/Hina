@@ -493,7 +493,7 @@ function sanitizeExprMix(x){
   if (!x || typeof x!=='object') return o;
   for (const e of EXPR_EDITABLE){
     const src = x[e];
-    if (!src || typeof src!=='object') continue; // missing/invalid entry keeps the identity default
+    if (!src || typeof src!=='object' || Array.isArray(src)) continue; // missing/invalid entry keeps the identity default
     const m = {};
     for (const k of EXPR_INGREDIENTS){
       const n = numValue(src[k]);
