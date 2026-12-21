@@ -10094,6 +10094,35 @@ function accData(j, bin, ai){
     'patrol 2026-12-21: sanitizeExprMix() still accepts a normal object expression mix');
 }
 
+{
+  class EmptyExprEntry {}
+  class KeyedExprEntry { constructor(){ this.joy = 50; } }
+  const identity = JSON.stringify({joy:100});
+  ok(JSON.stringify(H.sanitizeExprMix({joy:new EmptyExprEntry()}).joy) === identity,
+    'patrol 2026-12-22: sanitizeExprMix() rejects an empty class-instance expression entry instead of reading it as an explicit empty object');
+  ok(H.sanitizeExprMix({joy:new KeyedExprEntry()}).joy.joy === 50,
+    'patrol 2026-12-22: sanitizeExprMix() still picks meaningful fixed-key values carried by a class-instance expression entry');
+  const customProtoEntry = Object.create({}); customProtoEntry.joy = 50;
+  ok(H.sanitizeExprMix({joy:customProtoEntry}).joy.joy === 50,
+    'patrol 2026-12-22: sanitizeExprMix() still picks meaningful fixed-key values carried by a custom-prototype expression entry');
+  const emptyCustomProtoEntry = Object.create({});
+  ok(JSON.stringify(H.sanitizeExprMix({joy:emptyCustomProtoEntry}).joy) === identity,
+    'patrol 2026-12-22: sanitizeExprMix() rejects an empty custom-prototype expression entry instead of reading it as an explicit empty object');
+  const nullProtoEntry = Object.create(null); nullProtoEntry.joy = 50;
+  ok(H.sanitizeExprMix({joy:nullProtoEntry}).joy.joy === 50,
+    'patrol 2026-12-22: sanitizeExprMix() still accepts a null-prototype data object expression entry');
+  const emptyNullProtoEntry = Object.create(null);
+  ok(JSON.stringify(H.sanitizeExprMix({joy:emptyNullProtoEntry}).joy) === '{}',
+    'patrol 2026-12-22: sanitizeExprMix() still honors an explicitly empty null-prototype data object');
+  const written = JSON.parse(H.serialize(H.defaults(), {}, { joy: new EmptyExprEntry() }));
+  ok(JSON.stringify(written.exprMix.joy) === identity,
+    'patrol 2026-12-22: serialize() does not write a class-instance expression entry as an explicit empty object');
+  const exportGroups = H.exportVRM(B, P, {}, H.b64ToBytes(H.PNG1), null, { joy: new EmptyExprEntry() }).json.extensions.VRM.blendShapeMaster.blendShapeGroups;
+  const joyGroup = exportGroups.find(g => g.presetName === 'joy');
+  ok(joyGroup && joyGroup.binds.length === 1 && joyGroup.binds[0].weight === 100,
+    'patrol 2026-12-22: exportVRM() keeps the identity Joy bind when a class-instance expression entry is invalid');
+}
+
 /* ---- selfTest ---- */
 {
   const st = H.selfTest();

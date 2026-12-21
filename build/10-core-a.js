@@ -485,6 +485,11 @@ function sanitizeMeta(m){
 const EXPR_EDITABLE = ['joy','angry','sorrow','fun'];
 const EXPR_INGREDIENTS = ['a','i','u','e','o','blink','joy','angry','sorrow','fun'];
 function defaultExprMix(){ const o={}; for(const e of EXPR_EDITABLE) o[e]={[e]:100}; return o; }
+function isPlainObject(v){
+  if (!v || typeof v!=='object') return false;
+  const proto=Object.getPrototypeOf(v);
+  return proto===Object.prototype || proto===null;
+}
 // Same whitelist-rebuild pattern as sanitizeMeta (Round 469): only fixed, known key names are
 // ever used to index the fresh output object, so a pasted/loaded "__proto__" key in either the
 // outer (expression name) or inner (ingredient morph name) level can never reach it.
@@ -501,6 +506,7 @@ function sanitizeExprMix(x){
       const w = Math.round(M.clamp(n,0,100));
       if (w>0) m[k]=w;
     }
+    if (!isPlainObject(src) && !Object.keys(m).length) continue;
     o[e]=m; // an explicitly-provided (possibly empty) mix replaces the default
   }
   return o;
