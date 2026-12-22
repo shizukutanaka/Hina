@@ -8524,8 +8524,40 @@ function accData(j, bin, ai){
   // Widened in Round 479 for the exprMix field added to the same blob.
   ok((html.match(/JSON\.stringify\(\{params, meta, lang, mode, activeTab, activePresetId, lastGachaSeed, gachaLocks, exprMix\}\)/g)||[]).length===2,
     'R476: gachaLocks is included in BOTH saveState() and _emergencySave() write sites');
-  ok(/if \(j\.gachaLocks && typeof j\.gachaLocks==='object'\)[\s\S]{0,80}gachaLocks\[k\] = !!j\.gachaLocks\[k\]/.test(html),
-    'R476: loadState() restores gachaLocks from the saved JSON, coercing each value to boolean');
+  ok(/if \(j\.gachaLocks && typeof j\.gachaLocks==='object'\)[\s\S]{0,120}gachaLocks\[k\] = typeof j\.gachaLocks\[k\]==='boolean' \? j\.gachaLocks\[k\] : false;/.test(html),
+    'R476: loadState() restores gachaLocks from the saved JSON, accepting only boolean values');
+
+  const clampStart = html.indexOf('function clampSeed(v){');
+  const clampEnd = html.indexOf('// Native <input type=range>', clampStart);
+  const loadStart = html.indexOf('function loadState(){');
+  const loadEnd = html.indexOf('// Multi-level undo/redo', loadStart);
+  const tabsMatch = html.match(/const TABS=\[[^\n]+\];/);
+  const metaDefaultsMatch = html.match(/const META_DEFAULTS = \{[^\n]+\};/);
+  ok(clampStart>=0 && clampEnd>clampStart && loadStart>=0 && loadEnd>loadStart && !!tabsMatch && !!metaDefaultsMatch,
+    'lane 344: exact loadState() extraction sentinels are live');
+  function runExtractedLoadState(saved){
+    const source = "'use strict';\n" +
+      "let lang='ja', mode='easy', activeTab='preset';\n" +
+      "let activePresetId=null, lastGachaSeed=null;\n" +
+      html.slice(clampStart, clampEnd) + '\n' +
+      "const GACHA_LOCK_TABS=['body','face','hair','outfit','color'];\n" +
+      "let gachaLocks={body:false,face:false,hair:false,outfit:false,color:false};\n" +
+      "let params=HINA.defaults();\n" + metaDefaultsMatch[0] + '\n' +
+      "let meta=Object.assign({},META_DEFAULTS);\n" +
+      "let exprMix=HINA.defaultExprMix();\nconst LS='hina.v1';\n" + tabsMatch[0] + '\n' +
+      html.slice(loadStart, loadEnd) + '\n' +
+      "loadState(); return JSON.parse(JSON.stringify(gachaLocks));";
+    return new Function('HINA','localStorage','navigator',source)(H,{getItem:()=>saved},{language:'ja'});
+  }
+  const validLocks = runExtractedLoadState(JSON.stringify({gachaLocks:{body:true,face:false,hair:true,outfit:false,color:true}}));
+  ok(validLocks.body===true && validLocks.face===false && validLocks.hair===true && validLocks.outfit===false && validLocks.color===true,
+    'lane 344: loadState() preserves valid boolean gachaLocks exactly');
+  const confusedLocks = runExtractedLoadState(JSON.stringify({gachaLocks:{body:'false',face:1,hair:{},outfit:[true],color:'true'}}));
+  ok(Object.values(confusedLocks).every(v=>v===false),
+    'lane 344: loadState() rejects truthy non-boolean gachaLocks instead of activating locks by coercion');
+  const arrayLocks = runExtractedLoadState(JSON.stringify({gachaLocks:[]}));
+  ok(Object.values(arrayLocks).every(v=>v===false),
+    'lane 344: loadState() keeps all gachaLocks false for an array-shaped container');
 }
 
 /* ---- Round 475: "Copy Link" button makes the ?seed=N sharing feature (Round 474) discoverable ---- */
