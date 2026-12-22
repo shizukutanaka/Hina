@@ -89,7 +89,7 @@ function loadState(){
     if (j.activePresetId && HINA.PRESETS.some(p=>p.id===j.activePresetId)) activePresetId = j.activePresetId;
     { const s = clampSeed(j.lastGachaSeed); if (s!==null) lastGachaSeed = s; }
     if (j.gachaLocks && typeof j.gachaLocks==='object')
-      for(const k of GACHA_LOCK_TABS) gachaLocks[k] = !!j.gachaLocks[k];
+      for(const k of GACHA_LOCK_TABS) gachaLocks[k] = typeof j.gachaLocks[k]==='boolean' ? j.gachaLocks[k] : false;
     exprMix = HINA.sanitizeExprMix(j.exprMix);
   }catch(e){}
 }
